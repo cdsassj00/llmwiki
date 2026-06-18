@@ -28,6 +28,8 @@ desktop-viewer/          ← (선택) 예전에 만든 Electron GUI 뷰어
 
 ## 시작하기
 
+> 🪟 **Windows 사용자는 [docs/SETUP-Windows.md](docs/SETUP-Windows.md) 의 단계별 가이드**를 따르세요 (Claude Code 설치 + `setup.bat` 자동 설치 포함).
+
 ### 0. 준비 (한 번만)
 ```bash
 git clone <이 저장소> && cd llmwiki

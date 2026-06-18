@@ -89,12 +89,24 @@ def _markitdown(path: Path) -> str:
 
 
 def _find_soffice() -> str | None:
-    for cand in ("soffice", "libreoffice"):
+    for cand in ("soffice", "libreoffice", "soffice.exe"):
         if shutil.which(cand):
             return cand
-    # macOS 기본 설치 경로
-    mac = Path("/Applications/LibreOffice.app/Contents/MacOS/soffice")
-    return str(mac) if mac.exists() else None
+    # PATH에 없을 때 흔한 설치 경로 직접 확인
+    candidates = [
+        # Windows (기본 설치 시 PATH 미등록)
+        Path(r"C:\Program Files\LibreOffice\program\soffice.exe"),
+        Path(r"C:\Program Files (x86)\LibreOffice\program\soffice.exe"),
+        # macOS
+        Path("/Applications/LibreOffice.app/Contents/MacOS/soffice"),
+        # Linux
+        Path("/usr/bin/soffice"),
+        Path("/usr/bin/libreoffice"),
+    ]
+    for c in candidates:
+        if c.exists():
+            return str(c)
+    return None
 
 
 def _libreoffice_to_pdf(path: Path) -> Path:
