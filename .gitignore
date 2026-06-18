@@ -1,7 +1,22 @@
-node_modules
-dist
-out
-*.log
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# 사용자 원본/추출 문서는 기본적으로 커밋하지 않음 (용량·프라이버시)
+# 커밋하고 싶으면 이 줄들을 지우세요.
+raw/sources/*
+raw/extracted/*
+!raw/**/.gitkeep
+
+# 인제스트 매니페스트(로컬 상태)
+.llmwiki/manifest.json
+
+# Electron 뷰어(선택) 빌드 산출물
+desktop-viewer/node_modules/
+desktop-viewer/out/
+desktop-viewer/release/
+
+# OS
 .DS_Store
-.vscode
-release

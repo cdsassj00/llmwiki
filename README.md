@@ -1,68 +1,78 @@
 # LLM Wiki
 
-문서를 자동으로 **상호 연결된 위키 형태의 지식 베이스**로 컴파일하는 크로스플랫폼 데스크톱 애플리케이션입니다. Andrej Karpathy의 **LLM Wiki 패턴**을 구현했습니다.
+내 문서들을 **상호 연결된 위키형 지식 베이스**로 자동 정리하는 프로젝트입니다.
+Andrej Karpathy의 **LLM Wiki 패턴**을 따릅니다.
 
-매번 검색해서 답을 새로 만드는 전통적인 RAG와 달리, LLM Wiki는 소스를 **한 번 컴파일**해 영속적인 위키로 만들고, 새 문서가 들어올 때마다 기존 지식에 **점진적으로 병합**합니다. Karpathy의 비유처럼 — 원본 문서는 *소스 코드*, 위키는 *컴파일된 바이너리*입니다.
+> 핵심 비유: 내 PDF·문서는 **소스 코드**, 정리된 위키는 **컴파일된 결과물**.
+> 매번 검색하는 RAG와 달리, 문서를 **한 번** 위키로 정리해 두고 질문 때는 위키를 읽습니다.
+> 새 문서를 넣을 때마다 기존 위키에 **병합**되어 지식이 누적됩니다.
 
-## 핵심 개념: 3-레이어 패턴
+## 이 프로젝트의 동작 방식 (중요)
+
+별도의 앱을 설치/배포하지 않습니다. **이 폴더 자체가 위키 작업공간**이고,
+**로컬 [Claude Code](https://claude.com/claude-code)** 가 "컴파일러" 역할을 합니다.
+
+- 무거운 일(문서→텍스트 변환, 파일 검색)은 `tools/`의 **파이썬 스크립트**가 합니다.
+- 정리(분석 → 위키 페이지 작성/병합)는 **Claude Code가 직접** 합니다 — `.claude/skills/llm-wiki` 스킬에 그 방법이 적혀 있습니다.
+- 그래서 **API 키 설정이 필요 없습니다.** Claude Code에게 한국어로 시키면 됩니다.
 
 ```
-워크스페이스/
-├── purpose.md          # ① 스키마 레이어 — 위키의 목적/방향
-├── schema.md           #    구조 규칙(페이지 타입, 작성 규칙)
-├── raw/sources/        # ② 원본 레이어 (불변) — 추가한 문서 원본
-├── wiki/               # ③ 컴파일된 위키 레이어 (LLM 생성)
-│   ├── overview.md     #    자동 갱신되는 전체 개요
-│   ├── index.md        #    파일 트리로부터 결정론적으로 재생성되는 색인
-│   ├── log.md          #    작업 로그
-│   ├── concepts/       #    개념 페이지
-│   ├── entities/       #    개체(사람/조직/제품) 페이지
-│   └── sources/        #    각 원본 문서의 요약 페이지
-└── .llmwiki/           # 앱 내부 상태(소스 매니페스트, 검토 항목)
+purpose.md / schema.md   ← ① 스키마: 위키의 목적·규칙 (먼저 편집)
+raw/sources/             ← ② 원본 문서 (불변, 보관용)
+raw/extracted/           ← 문서에서 뽑은 텍스트 (에이전트가 읽는 입력)
+wiki/                    ← ③ 컴파일된 위키 (concepts/ entities/ sources/)
+tools/                   ← 파이썬 도구 (ingest / find_docs / reindex)
+.claude/skills/llm-wiki/ ← 컴파일 절차를 담은 Claude Code 스킬
+desktop-viewer/          ← (선택) 예전에 만든 Electron GUI 뷰어
 ```
-
-## 컴파일 파이프라인 (2단계 인제스트)
-
-각 소스는 두 번의 순차적 LLM 호출로 처리됩니다.
-
-1. **분석(Analyze)** — 텍스트를 추출해 LLM에 전달하고, 개체·개념·기존 페이지와의 연결·검토가 필요한 항목(모순/불확실)을 구조화해 추출합니다.
-2. **생성(Generate)** — 분석 결과와 연결된 기존 페이지 본문을 함께 전달해, 위키 페이지를 작성하거나 기존 페이지에 **병합**합니다. 페이지 간 참조는 `[[위키링크]]`로 연결됩니다.
-
-이후 `index.md`와 `overview.md`를 재생성하고 `log.md`에 기록합니다. 동일 파일은 SHA256으로 중복 감지해 건너뜁니다.
-
-## 기술 스택
-
-- **Electron** (메인 프로세스: 파일 시스템 · 문서 파싱 · LLM 호출)
-- **React 18 + TypeScript + Vite** (`electron-vite`)
-- **Anthropic Claude** (`@anthropic-ai/sdk`, tool-use 기반 구조화 출력)
-- 문서 추출: `pdf-parse`(PDF), `mammoth`(DOCX), 내장(TXT/MD/CSV/JSON)
-- 렌더링: `react-markdown` + `remark-gfm`, `[[위키링크]]` 클릭 내비게이션
 
 ## 시작하기
 
+### 0. 준비 (한 번만)
 ```bash
-npm install        # 의존성 설치
-npm run dev        # 개발 모드 실행
+git clone <이 저장소> && cd llmwiki
+pip install -r tools/requirements.txt        # 문서 변환 도구(markitdown)
+```
+한컴(hwp/hwpx)·구형 ppt/doc 도 쓰려면 **LibreOffice** 를 설치하세요:
+- macOS: `brew install --cask libreoffice`
+- Ubuntu: `sudo apt install libreoffice`
+- Windows: <https://www.libreoffice.org/download>
+
+그리고 `purpose.md`(목적)와 `schema.md`(규칙)를 내 상황에 맞게 한 번 편집합니다.
+
+### 1. 문서 넣기
+지원 형식: **pdf, docx, pptx, xlsx, xls, csv, hwp, hwpx, ppt, doc, txt, md, html** 등
+```bash
+# 다른 폴더에서 문서 찾아보기
+python tools/find_docs.py ~/Downloads -q 보고서
+
+# 원본 보관 + 텍스트 추출 (파일 또는 폴더 단위)
+python tools/ingest.py ~/Downloads/논문.pdf ~/문서/회의록.hwp
+python tools/ingest.py ~/Downloads          # 폴더 전체
 ```
 
-1. 앱을 열고 **워크스페이스 폴더**를 선택/생성합니다 (위 구조가 자동 생성됨).
-2. **설정**에서 Anthropic API 키를 입력합니다.
-3. **＋ 문서 추가**로 TXT/MD/PDF/DOCX를 넣고 **컴파일**합니다.
-4. 왼쪽 사이드바에서 생성된 개념·개체·출처 페이지를 탐색하고, `[[위키링크]]`로 이동합니다.
+### 2. 위키로 컴파일 (Claude Code에게)
+이 폴더를 Claude Code로 열고 그냥 말하면 됩니다:
+> **"새로 추출한 문서들을 위키로 컴파일해줘"**
 
-## 빌드 / 배포
+그러면 Claude Code가 `llm-wiki` 스킬에 따라:
+1. 각 문서를 분석해 개념·개체·연결·검토 항목을 뽑고,
+2. `wiki/`에 페이지를 만들거나 기존 페이지에 **병합**하고(`[[위키링크]]`로 연결),
+3. `python tools/reindex.py`로 색인·개요를 갱신합니다.
 
-```bash
-npm run build      # 프로덕션 번들
-npm run dist       # 플랫폼별 설치 파일 생성 (electron-builder)
-```
+### 3. 질문하기
+> **"트랜스포머랑 어텐션이 어떻게 연결되는지 위키에서 정리해줘"**
 
-## 동작 방식 메모
+Claude Code는 원본 전체를 다시 읽지 않고 **컴파일된 위키를 먼저 읽어** 답합니다 (RAG와의 핵심 차이).
 
-- API 키는 OS의 앱 설정 디렉터리(`userData/settings.json`)에만 저장되며, LLM 호출(Anthropic API) 외에는 외부로 전송되지 않습니다.
-- 색인(`index.md`)과 개요(`overview.md`)는 토큰 절약을 위해 파일 트리에서 **결정론적으로** 생성됩니다. 본문 페이지만 LLM이 작성합니다.
-- 검토 항목은 인제스트를 막지 않고 `.llmwiki/reviews.json`에 비동기로 누적됩니다.
+### 4. (선택) 결과 보기
+- 위키는 그냥 마크다운 파일이라 VSCode, **Obsidian**(`[[링크]]` 그래프 지원), GitHub 등 어디서든 열립니다.
+- 예전에 만든 Electron 뷰어를 쓰고 싶으면 `desktop-viewer/` 참고.
+
+## 왜 Electron 앱이 아니라 이 방식인가
+문서는 **내 컴퓨터**에 있습니다. 그래서 로컬에서 도는 게 자연스럽고,
+컴파일하는 두뇌(Claude Code)가 이미 로컬에 있으니 **앱을 따로 만들거나 배포할 필요가 없습니다.**
+위키도 평범한 마크다운이라 어떤 도구로든 열 수 있어 잠김(lock-in)이 없습니다.
 
 ## 라이선스
-
 MIT
