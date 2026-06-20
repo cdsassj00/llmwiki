@@ -50,7 +50,7 @@ def log(msg: str) -> None:
     try:
         print(msg, flush=True)
     except UnicodeEncodeError:
-        sys.stdout.buffer.write((msg + "\n").encode("utf-8", errors="replace"))
+        sys.stdout.buffer.write((msg + "\n").encode("utf-8", errors="backslashreplace"))
         sys.stdout.buffer.flush()
 
 
