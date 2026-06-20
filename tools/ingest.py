@@ -46,7 +46,12 @@ SUPPORTED_EXT = PLAIN_EXT | HTML_EXT | MARKITDOWN_EXT | LIBREOFFICE_EXT
 
 
 def log(msg: str) -> None:
-    print(msg, flush=True)
+    # Windows cp949 환경에서도 이모지·한글이 깨지지 않도록 utf-8 출력 강제
+    try:
+        print(msg, flush=True)
+    except UnicodeEncodeError:
+        sys.stdout.buffer.write((msg + "\n").encode("utf-8", errors="replace"))
+        sys.stdout.buffer.flush()
 
 
 def slugify(name: str) -> str:
@@ -231,7 +236,7 @@ def collect_files(paths: list[str]) -> list[Path]:
     return files
 
 
-def ingest_one(path: Path, manifest: list[dict]) -> dict | None:
+def ingest_one(path: Path, manifest: list[dict], link_mode: str = "copy") -> dict | None:
     digest = sha256(path)
     if any(m["sha256"] == digest for m in manifest):
         log(f"⏭  중복 건너뜀: {path.name}")
@@ -241,7 +246,11 @@ def ingest_one(path: Path, manifest: list[dict]) -> dict | None:
     dest = SOURCES / f"{slug}{path.suffix.lower()}"
     SOURCES.mkdir(parents=True, exist_ok=True)
     EXTRACTED.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(path, dest)
+
+    storage = link_or_copy(path, dest, link_mode)
+    icon = "🔗" if storage in ("symlink", "hardlink") else "📄"
+    note = " — 링크 불가하여 복사함" if (link_mode == "auto" and storage == "copy") else ""
+    log(f"{icon} 보관: {dest.relative_to(ROOT)} ({storage}{note})")
 
     log(f"📄 {path.name} → 텍스트 추출 중…")
     text = extract_text(path)
@@ -262,6 +271,8 @@ def ingest_one(path: Path, manifest: list[dict]) -> dict | None:
         "extracted_path": str(out_md.relative_to(ROOT)),
         "sha256": digest,
         "char_count": len(text),
+        "storage": storage,
+        "origin_path": str(path.resolve()),
         "status": "extracted",  # extracted → (에이전트가 컴파일하면) compiled
         "added_at": datetime.now(timezone.utc).isoformat(),
     }
@@ -272,6 +283,15 @@ def ingest_one(path: Path, manifest: list[dict]) -> dict | None:
 def main() -> int:
     ap = argparse.ArgumentParser(description="문서를 LLM Wiki로 인제스트")
     ap.add_argument("paths", nargs="+", help="파일 또는 폴더 경로")
+    ap.add_argument(
+        "--link",
+        nargs="?",
+        const="auto",
+        default="copy",
+        choices=["auto", "symlink", "hardlink", "copy"],
+        help="원본 보관 방식: 옵션 생략=copy, --link=auto(심링크→하드링크→복사 폴백), "
+             "또는 symlink/hardlink/copy 강제. auto/심링크로 디스크 절약.",
+    )
     args = ap.parse_args()
 
     files = collect_files(args.paths)
@@ -283,7 +303,7 @@ def main() -> int:
     added: list[dict] = []
     for f in files:
         try:
-            entry = ingest_one(f, manifest)
+            entry = ingest_one(f, manifest, args.link)
             if entry:
                 manifest.append(entry)
                 added.append(entry)

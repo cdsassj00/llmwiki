@@ -56,5 +56,39 @@ class LinkOrCopyTest(unittest.TestCase):
         self.assertTrue(Path(dest).is_symlink())
 
 
+class IngestOneManifestTest(unittest.TestCase):
+    def setUp(self):
+        self.ws = Path(tempfile.mkdtemp(prefix="llmwiki_ws_"))
+        # 모듈 전역을 임시 워크스페이스로 교체
+        self._saved = (ingest.ROOT, ingest.SOURCES, ingest.EXTRACTED, ingest.MANIFEST)
+        ingest.ROOT = self.ws
+        ingest.SOURCES = self.ws / "raw" / "sources"
+        ingest.EXTRACTED = self.ws / "raw" / "extracted"
+        ingest.MANIFEST = self.ws / ".llmwiki" / "manifest.json"
+        self.doc = self.ws / "메모.txt"
+        self.doc.write_text("내용입니다", "utf-8")
+
+    def tearDown(self):
+        ingest.ROOT, ingest.SOURCES, ingest.EXTRACTED, ingest.MANIFEST = self._saved
+        shutil.rmtree(self.ws, ignore_errors=True)
+
+    def test_manifest_records_storage_and_origin(self):
+        entry = ingest.ingest_one(self.doc, [], "auto")
+        self.assertIsNotNone(entry)
+        self.assertIn(entry["storage"], ("symlink", "hardlink", "copy"))
+        self.assertEqual(entry["origin_path"], str(self.doc.resolve()))
+
+    def test_extracted_survives_origin_deletion(self):
+        entry = ingest.ingest_one(self.doc, [], "auto")
+        extracted = ingest.ROOT / entry["extracted_path"]
+        self.doc.unlink()  # 원본 삭제
+        self.assertTrue(extracted.exists())
+        self.assertIn("내용입니다", extracted.read_text("utf-8"))
+
+    def test_default_mode_is_copy(self):
+        entry = ingest.ingest_one(self.doc, [])  # link_mode 생략
+        self.assertEqual(entry["storage"], "copy")
+
+
 if __name__ == "__main__":
     unittest.main()

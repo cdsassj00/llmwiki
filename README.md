@@ -51,6 +51,7 @@ python tools/find_docs.py ~/Downloads -q 보고서
 # 원본 보관 + 텍스트 추출 (파일 또는 폴더 단위)
 python tools/ingest.py ~/Downloads/논문.pdf ~/문서/회의록.hwp
 python tools/ingest.py ~/Downloads          # 폴더 전체
+python tools/ingest.py ~/Downloads --link   # 원본을 복사 대신 링크해 디스크 절약
 ```
 
 ### 2. 위키로 컴파일 (Claude Code에게)
