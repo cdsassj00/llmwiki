@@ -20,6 +20,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -170,6 +171,49 @@ def extract_text(path: Path) -> str:
             raise e
     # 알 수 없는 형식: 텍스트로 시도
     return path.read_text("utf-8", errors="replace")
+
+
+def link_or_copy(src: Path, dest: Path, mode: str) -> str:
+    """원본 src 를 dest 에 보관한다. 실제로 사용된 방식 문자열을 반환.
+
+    mode:
+      copy     - 항상 복사
+      symlink  - 심볼릭 링크 (실패 시 OSError 전파)
+      hardlink - 하드 링크 (실패 시 OSError 전파)
+      auto     - symlink → hardlink → copy 순으로 시도, 첫 성공 방식을 반환
+    """
+    target = src.resolve()
+
+    def _symlink() -> None:
+        dest.unlink(missing_ok=True)
+        os.symlink(target, dest)
+
+    def _hardlink() -> None:
+        dest.unlink(missing_ok=True)
+        os.link(target, dest)
+
+    def _copy() -> None:
+        dest.unlink(missing_ok=True)
+        shutil.copy2(src, dest)
+
+    if mode == "copy":
+        _copy()
+        return "copy"
+    if mode == "symlink":
+        _symlink()
+        return "symlink"
+    if mode == "hardlink":
+        _hardlink()
+        return "hardlink"
+    if mode == "auto":
+        for name, fn in (("symlink", _symlink), ("hardlink", _hardlink), ("copy", _copy)):
+            try:
+                fn()
+                return name
+            except OSError:
+                continue
+        raise RuntimeError(f"보관 실패(모든 방식 실패): {src}")
+    raise ValueError(f"알 수 없는 link 모드: {mode}")
 
 
 # ── 메인 ───────────────────────────────────────────────────────
